@@ -8,7 +8,7 @@ from sling.api_spec import (
     ApiSpec, Endpoint, Request, Pagination, Response, Records,
     Processor, Rule, Iterate, Call, DynamicEndpoint,
     AuthType, OAuthFlow, HTTPMethod, RuleAction, AggregationType,
-    BackoffType, ResponseFormat,
+    BackoffType, ResponseFormat, Consume,
 )
 
 SAMPLE_YAML = Path(__file__).parent / "sample_api_spec.yaml"
@@ -269,6 +269,20 @@ class TestIterate:
     def test_over_as_list(self):
         i = Iterate(over=["a", "b", "c"], into="state.item")
         assert i.to_dict()["over"] == ["a", "b", "c"]
+
+    def test_consume(self):
+        i = Iterate(over="queue.ids", into="state.id", consume=Consume.IMMEDIATE)
+        assert i.to_dict() == {"over": "queue.ids", "into": "state.id", "consume": "immediate"}
+
+    def test_parse_consume_and_queue_only(self):
+        d = {
+            "name": "x",
+            "endpoints": {
+                "ids": {"queue_only": True},
+                "items": {"iterate": {"over": "queue.ids", "into": "state.id", "consume": "immediate"}},
+            },
+        }
+        assert ApiSpec(**d).to_dict() == d
 
 
 # ──────────────────────────────────────────────────────────────

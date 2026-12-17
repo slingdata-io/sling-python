@@ -57,6 +57,10 @@ class BackoffType(Enum):
   EXPONENTIAL = "exponential"
   JITTER = "jitter"
 
+class Consume(Enum):
+  IMMEDIATE = "immediate"
+  DEFERRED = "deferred"
+
 class ResponseFormat(Enum):
   NONE = ""
   CSV = "csv"
@@ -334,15 +338,18 @@ class Rule:
 class Iterate:
   over: Union[str, list]
   into: str
+  consume: Union[Consume, str]  # for queues: deferred (default) or immediate
   concurrency: int
 
   def __init__(self,
                over: Union[str, list] = None,
                into: str = None,
                concurrency: int = None,
+               consume: Union[Consume, str] = None,
                ) -> None:
     self.over = over
     self.into = into
+    self.consume = consume
     self.concurrency = concurrency
 
   def to_dict(self) -> dict:
@@ -351,6 +358,8 @@ class Iterate:
       d['over'] = self.over
     if self.into is not None:
       d['into'] = self.into
+    if self.consume is not None:
+      d['consume'] = _enum_val(self.consume)
     if self.concurrency is not None:
       d['concurrency'] = self.concurrency
     return d
@@ -485,6 +494,7 @@ class Endpoint:
   description: str
   docs: str
   disabled: bool
+  queue_only: bool  # endpoint only populates queues, no record stream
   state: dict
   sync: list
   request: Union['Request', dict]
@@ -522,6 +532,7 @@ class Endpoint:
                append_setup: List[Union['Call', dict]] = None,
                prepend_teardown: List[Union['Call', dict]] = None,
                append_teardown: List[Union['Call', dict]] = None,
+               queue_only: bool = None,
                **kwargs,
                ) -> None:
     # handle modifier keys from **kwargs (e.g. from direct dict unpacking)
@@ -533,6 +544,7 @@ class Endpoint:
     self.description = description
     self.docs = docs
     self.disabled = disabled
+    self.queue_only = queue_only
     self.state = state
     self.sync = sync
     self.request = Request(**request) if isinstance(request, dict) else request
@@ -568,6 +580,8 @@ class Endpoint:
       d['docs'] = self.docs
     if self.disabled is not None:
       d['disabled'] = self.disabled
+    if self.queue_only is not None:
+      d['queue_only'] = self.queue_only
     if self.state is not None:
       d['state'] = self.state
     if self.sync is not None:
