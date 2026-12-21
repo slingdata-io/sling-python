@@ -108,7 +108,7 @@ def _download_archive(url: str) -> bytes:
         context.verify_mode = ssl.CERT_NONE
         return fetch(context)
 
-    reason = getattr(last_error, 'reason', last_error)
+    reason = last_error.reason if isinstance(last_error, urllib.error.URLError) else last_error
     python_dir = f"Python {sys.version_info.major}.{sys.version_info.minor}"
     raise RuntimeError(_CERT_ERROR_MESSAGE.format(url=url, reason=reason, python_dir=python_dir)) from last_error
 
