@@ -54,6 +54,7 @@ jobs:
           python -m pytest tests/tests.py -v
           SLING_USE_ARROW=false python -m pytest tests/test_sling_class.py -v
           SLING_USE_ARROW=true python -m pytest tests/test_sling_class.py -v
+          python -m pytest tests/test_bin_download.py -v
 
       - name: Build and release sling to PyPi
         run: |

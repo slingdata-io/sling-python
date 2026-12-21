@@ -16,6 +16,11 @@ The test suite includes:
 - **TestParsing**: `--json` payload parsing, failure handling, capability gating
 - **TestBuildLive**: Runs a throwaway `sling_build.yml` project against an env-defined DuckDB connection (needs sling-cli 1.6+ with `build run --json`)
 
+### Binary Download Tests (`test_bin_download.py`)
+- Certificate verification, the `certifi` retry, and the `SLING_INSECURE_DOWNLOAD` opt-out
+- Error messages for failed certificate checks
+- Mocked `urlopen`: no network calls
+
 ### Core Class Tests
 - **TestMode**: Tests the Mode enum values (FULL_REFRESH, INCREMENTAL, etc.)
 - **TestSource**: Tests the Source class initialization and options handling
@@ -69,6 +74,7 @@ uv run python -m pytest tests/tests.py -v
 uv run python -m pytest tests/test_connection.py -v
 uv run python -m pytest tests/test_platform.py -v
 uv run python -m pytest tests/test_build.py -v
+uv run python -m pytest tests/test_bin_download.py -v
 uv run python -m pytest tests/test_api_spec.py -v
 uv run python -m pytest tests/test_columns_type_casting.py -v
 

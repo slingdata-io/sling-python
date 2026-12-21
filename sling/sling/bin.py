@@ -1,5 +1,6 @@
-import os, sys, platform, urllib.request, tarfile, zipfile, tempfile, stat, warnings
+import os, sys, platform, ssl, urllib.error, urllib.request, tarfile, zipfile, tempfile, stat, warnings
 from pathlib import Path
+from typing import Optional
 
 #################################################################
 # Logic to download and cache the proper binary for the respective 
@@ -42,7 +43,76 @@ def get_binary_cache_dir(version: str):
     cache_dir.mkdir(parents=True, exist_ok=True)
     return cache_dir
 
-def download_binary(version: str):
+_INSECURE_ENV = 'SLING_INSECURE_DOWNLOAD'
+_TRUE_VALUES = ('true', '1', 'yes')
+
+_CERT_ERROR_MESSAGE = """SSL certificate verification failed for {url}
+Reason: {reason}
+Sling did not download the binary, because it cannot verify the server certificate.
+Do one of these steps, then try again:
+  - macOS with Python from python.org: run "Install Certificates.command" in the folder "/Applications/{python_dir}".
+  - Set SSL_CERT_FILE to the path of a CA bundle file (PEM format) that your network trusts.
+  - Install certifi: pip install certifi. Sling then uses the certifi CA bundle.
+  - Install sling from a source that has valid certificates, and set SLING_BINARY to the path of the sling binary.
+  - Set SLING_INSECURE_DOWNLOAD=true to download with no certificate verification. This is not safe: an attacker on the network can replace the binary."""
+
+_INSECURE_WARNING = """WARNING: You set SLING_INSECURE_DOWNLOAD=true. Sling downloads the binary from {url} with no SSL certificate verification.
+This is not safe: an attacker on the network can replace the binary.
+To correct the certificate problem, run "Install Certificates.command" (macOS, Python from python.org), set SSL_CERT_FILE, or run pip install certifi. Then remove SLING_INSECURE_DOWNLOAD."""
+
+def insecure_download_enabled() -> bool:
+    """Return True if the user allows a download with no certificate check"""
+    return os.getenv(_INSECURE_ENV, '').strip().lower() in _TRUE_VALUES
+
+def _is_cert_error(e: BaseException) -> bool:
+    """Return True if e is a certificate verification error"""
+    if isinstance(e, ssl.SSLCertVerificationError):
+        return True
+    return isinstance(e, urllib.error.URLError) and isinstance(e.reason, ssl.SSLCertVerificationError)
+
+def _certifi_context() -> Optional[ssl.SSLContext]:
+    """Return an SSL context with the certifi CA bundle, or None if certifi is not installed"""
+    try:
+        import certifi
+    except ImportError:
+        return None
+    return ssl.create_default_context(cafile=certifi.where())
+
+def _download_archive(url: str) -> bytes:
+    """Download url with certificate verification. Skip it only if the user allows it."""
+    def fetch(context: ssl.SSLContext) -> bytes:
+        with urllib.request.urlopen(url, context=context) as response:
+            return response.read()
+
+    last_error = None
+    try:
+        return fetch(ssl.create_default_context())
+    except Exception as e:
+        if not _is_cert_error(e):
+            raise
+        last_error = e
+
+    certifi_context = _certifi_context()
+    if certifi_context is not None:
+        try:
+            return fetch(certifi_context)
+        except Exception as e:
+            if not _is_cert_error(e):
+                raise
+            last_error = e
+
+    if insecure_download_enabled():
+        print(_INSECURE_WARNING.format(url=url), file=sys.stderr)
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        return fetch(context)
+
+    reason = getattr(last_error, 'reason', last_error)
+    python_dir = f"Python {sys.version_info.major}.{sys.version_info.minor}"
+    raise RuntimeError(_CERT_ERROR_MESSAGE.format(url=url, reason=reason, python_dir=python_dir)) from last_error
+
+def download_binary(version: str) -> str:
     """Download the sling binary for the current platform"""
     system, arch, archive_name, binary_name = get_platform_info()
     
@@ -66,25 +136,9 @@ def download_binary(version: str):
     try:
         print(f"Downloading sling binary ({version}) for {system}/{arch}...")
         
-        # Download to temporary file
+        archive = _download_archive(github_url)
         with tempfile.NamedTemporaryFile(delete=False, suffix='.tar.gz') as tmp_file:
-            # Handle SSL issues in some environments
-            import ssl
-            context = ssl.create_default_context()
-            try:
-                with urllib.request.urlopen(github_url, context=context) as response:
-                    tmp_file.write(response.read())
-            except (ssl.SSLError, urllib.error.URLError) as e:
-                # Check if it's an SSL-related error
-                if isinstance(e, urllib.error.URLError) and 'SSL' not in str(e):
-                    raise  # Re-raise if it's not SSL-related
-                # Fallback for environments with certificate issues
-                print("SSL certificate verification failed, trying without verification...")
-                context = ssl.create_default_context()
-                context.check_hostname = False
-                context.verify_mode = ssl.CERT_NONE
-                with urllib.request.urlopen(github_url, context=context) as response:
-                    tmp_file.write(response.read())
+            tmp_file.write(archive)
             tmp_file_path = tmp_file.name
         
         # Extract binary from archive
@@ -207,6 +261,6 @@ if not SLING_BIN:
     except Exception as e:
         SLING_BIN = None if os.getenv(_PATH_FALLBACK_ENV) else find_binary_in_path()
         if not SLING_BIN:
-            raise RuntimeError(f"Could not locate or download sling binary: {e}. Set SLING_BINARY to the sling binary path.")
+            raise RuntimeError(f"Could not locate or download sling binary: {e}\nSet SLING_BINARY to the sling binary path.")
         os.environ[_PATH_FALLBACK_ENV] = '1'
 

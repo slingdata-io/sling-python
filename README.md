@@ -13,6 +13,9 @@ Then you should be able to run `sling --help` from command line.
 | Variable | Description | Default |
 |---|---|---|
 | `SLING_PYTHON_USE_SHELL` | Set to `true` to run the sling binary with `shell=True` in subprocess calls. | `false` |
+| `SLING_INSECURE_DOWNLOAD` | Set to `true` (or `1`, `yes`) to download the sling binary with no SSL certificate verification when the certificate check fails. Not safe: use only when you cannot fix the certificates. Sling prints a warning. | `false` |
+
+The package downloads the sling binary on first use and verifies the SSL certificate. If the system certificates do not work, the package uses `certifi` when it is installed. On macOS with Python from python.org, run "Install Certificates.command" or set `SSL_CERT_FILE`.
 
 ## Running a Extract-Load Task
 

@@ -101,6 +101,7 @@ def test_no_binary_in_path_fails_fast(request, home_fixture):
   assert code != 0, out
   assert 'Could not locate or download sling binary' in out, out
   assert 'SLING_BINARY' in out, out
+  assert '\nSet SLING_BINARY to the sling binary path.' in out, out
 
 
 def test_binary_in_path_after_launcher(home_under_file):
