@@ -225,6 +225,59 @@ def test_replication():
     assert "run -d -r" in cmd
     assert replication.temp_file.endswith(".json")
 
+def test_replications_without_streams_do_not_share_streams():
+    """Streams added to one Replication must not appear in another"""
+    a = Replication(source="PG", target="SNOWFLAKE")
+    a.add_streams({"public.users": ReplicationStream(object="users")})
+    b = Replication(source="MYSQL", target="BIGQUERY")
+    b.add_streams({"shop.orders": ReplicationStream(object="orders")})
+
+    assert list(a.streams) == ["public.users"]
+    assert list(b.streams) == ["shop.orders"]
+
+    for replication, expected in ((a, ["public.users"]), (b, ["shop.orders"])):
+        replication._prep_cmd()
+        with open(replication.temp_file, 'r') as f:
+            config = json.load(f)
+        os.remove(replication.temp_file)
+        assert list(config["streams"]) == expected
+
+def test_replication_does_not_change_caller_streams():
+    """add_streams must not change the caller's dict or another Replication built from it"""
+    streams = {"public.users": {"object": "users"}}
+    a = Replication(source="PG", target="SNOWFLAKE", streams=streams)
+    b = Replication(source="PG", target="BIGQUERY", streams=streams)
+    a.add_streams({"public.orders": ReplicationStream(object="orders")})
+
+    assert streams == {"public.users": {"object": "users"}}
+    assert list(a.streams) == ["public.users", "public.orders"]
+    assert list(b.streams) == ["public.users"]
+
+def test_replication_converts_stream_dicts_in_order():
+    """Dict stream values become ReplicationStream objects and order is kept"""
+    replication = Replication(
+        source="PG",
+        target="SNOWFLAKE",
+        streams={
+            "z.last": {"object": "z"},
+            "a.first": ReplicationStream(object="a"),
+            "m.middle": {"object": "m"},
+        }
+    )
+
+    assert list(replication.streams) == ["z.last", "a.first", "m.middle"]
+    for stream in replication.streams.values():
+        assert isinstance(stream, ReplicationStream)
+    assert replication.streams["z.last"].object == "z"
+
+def test_replication_with_file_path_and_streams_none():
+    """streams=None still works for a Replication with a file_path"""
+    replication = Replication(file_path="/path/to/replication.yaml", streams=None)
+
+    cmd = replication._prep_cmd()
+    assert 'run  -r "/path/to/replication.yaml"' in cmd
+    assert replication.temp_file is None
+
 def test_replication_with_file_path():
     """Test Replication with file_path"""
     replication = Replication(file_path="/path/to/replication.yaml")

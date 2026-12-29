@@ -233,7 +233,7 @@ class Replication:
           target: Union[str, 'Connection']=None,
           defaults: Union[ReplicationStream, dict]={},
           hooks: Union[HookMap, dict] = None,
-          streams: Dict[str, Union[ReplicationStream, dict]] = {},
+          streams: Dict[str, Union[ReplicationStream, dict]] = None,
           env: dict={},
           debug=False,
           file_path: str=None
@@ -249,12 +249,16 @@ class Replication:
       defaults = ReplicationStream(**defaults)
     self.defaults = defaults
 
+    if streams is None:
+      streams = {}
+
+    # build a new dict so the caller's dict is never shared or changed
     if isinstance(streams, dict):
-      for key, replication in streams.items():
-        if isinstance(replication, dict):
-          replication = ReplicationStream(**replication)
-        streams[key] = replication
-        
+      streams = {
+        key: ReplicationStream(**replication) if isinstance(replication, dict) else replication
+        for key, replication in streams.items()
+      }
+
     self.streams = streams
     self.env = env
     self.debug = debug
