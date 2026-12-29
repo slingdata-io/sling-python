@@ -30,7 +30,7 @@ sling run --src-conn MY_PG --src-stream myschema.mytable \
 Or passing a yaml/json string or file
 
 ```shell
-cat '
+cat > /path/to/replication.yaml <<'EOF'
 source: MY_POSTGRES
 target: MY_SNOWFLAKE
 
@@ -41,7 +41,7 @@ defaults:
 
 streams:
   my_schema.*:
-' > /path/to/replication.yaml
+EOF
 
 sling run -r /path/to/replication.yaml
 ```
@@ -51,19 +51,10 @@ sling run -r /path/to/replication.yaml
 Run a replication from file:
 
 ```python
-import yaml
 from sling import Replication
 
 # From a YAML file
 replication = Replication(file_path="path/to/replication.yaml")
-replication.run()
-
-# Or load into object
-with open('path/to/replication.yaml') as file:
-  config = yaml.load(file, Loader=yaml.FullLoader)
-
-replication = Replication(**config)
-
 replication.run()
 ```
 
@@ -440,6 +431,8 @@ print(summary_df)
 ### Using the `Pipeline` class
 
 Run a [Pipeline](https://docs.slingdata.io/concepts/pipeline):
+
+Pipeline steps need [CLI Pro](https://docs.slingdata.io/sling-cli/cli-pro). Run `sling auth login` to start a free 10-day trial.
 
 ```python
 from sling import Pipeline
